@@ -22,6 +22,36 @@ async def get_agents() -> dict:
     return {"agents": list_agents(), "default": config.DEFAULT_AGENT_ID}
 
 
+@agent_router.get("/sessions/state")
+async def get_session_state(
+    agent_id: str = Query(..., description="Agent ID whose session to inspect"),
+) -> dict:
+    """Return the current session.state for the given agent.
+
+    Useful for investigating what has been written to state via ``output_key``
+    or state-aware tools (``remember`` / ``recall`` / ``forget``).
+    """
+    app_name = f"{agent_id}_app"
+    session_id = session_handler._agent_session_mapping.get(agent_id)
+    if not session_id:
+        return {"agent_id": agent_id, "session_id": None, "state": {}, "event_count": 0}
+
+    session = await session_handler.service.get_session(
+        app_name=app_name,
+        user_id=config.USER_ID,
+        session_id=session_id,
+    )
+    if session is None:
+        return {"agent_id": agent_id, "session_id": session_id, "state": {}, "event_count": 0}
+
+    return {
+        "agent_id": agent_id,
+        "session_id": session_id,
+        "event_count": len(session.events or []),
+        "state": dict(session.state or {}),
+    }
+
+
 @agent_router.get("/artifacts")
 async def get_artifacts(agent_id: str = Query(..., description="Agent ID")) -> dict:
     """Return all artifact filenames for the given agent's current session."""

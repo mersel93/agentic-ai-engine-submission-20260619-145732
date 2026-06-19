@@ -193,11 +193,23 @@ class AgentTeamHandler:
         user_message = self._build_user_content(user_query, files)
 
         try:
+            state_delta_events = 0
             async for event in self.runner.run_async(
                 user_id=config.USER_ID,
                 session_id=self.session_id,
                 new_message=user_message,
             ):
+                # Track state mutations emitted by tools / output_key writes.
+                if event.actions and event.actions.state_delta:
+                    state_delta_events += 1
+                    logger.info(
+                        "Session state delta",
+                        agent_id=self.agent_id,
+                        session_id=self.session_id,
+                        author=event.author,
+                        keys=list(event.actions.state_delta.keys()),
+                    )
+
                 # Extract text from event content parts
                 if event.content and event.content.parts:
                     text = "".join(
@@ -210,7 +222,42 @@ class AgentTeamHandler:
                             "content": text,
                         }
 
+            # After the turn finishes, log a snapshot of the session state so
+            # students can investigate what was persisted.
+            await self._log_session_state(state_delta_events)
+
         except Exception as e:
             logger.error("Streaming error", error=str(e))
             yield {"type": "error", "author": "system", "content": str(e)}
+
+    async def _log_session_state(self, state_delta_events: int) -> None:
+        """Fetch the current session and log a compact view of its state."""
+        if not self.session_id or not self.agent_id:
+            return
+        try:
+            agent = get_agent(self.agent_id)
+            session = await self._session_handler.service.get_session(
+                app_name=create_agent_app(agent).name,
+                user_id=config.USER_ID,
+                session_id=self.session_id,
+            )
+            if session is None:
+                return
+            state = dict(session.state or {})
+            preview = {
+                key: (value if len(str(value)) <= 120 else str(value)[:117] + "...")
+                for key, value in state.items()
+            }
+            logger.info(
+                "Session state snapshot",
+                agent_id=self.agent_id,
+                session_id=self.session_id,
+                event_count=len(session.events or []),
+                state_keys=list(state.keys()),
+                state_delta_events_this_turn=state_delta_events,
+                state_preview=preview,
+            )
+        except Exception:
+            logger.warning("Failed to log session state", exc_info=True)
+
     

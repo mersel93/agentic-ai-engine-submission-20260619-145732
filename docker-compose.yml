@@ -1,0 +1,59 @@
+# Orchestrates the three services that make up the local stack:
+#   - app             : FastAPI backend (this repo)
+#   - mcp-webfetch    : MCP web-fetch server used by the summarizer agent
+#   - summary-critic  : External A2A summary-critic agent
+#
+# Usage:
+#   docker compose up --build
+#   open http://localhost:8000
+
+services:
+  mcp-webfetch:
+    build: ./mcp_servers/webfetch
+    container_name: mcp-webfetch
+    ports:
+      - "8765:8765"
+    restart: unless-stopped
+
+  summary-critic:
+    build: ./external_agents/summary_critic
+    container_name: summary-critic
+    environment:
+      A2A_PORT: "7860"
+      # Public URL the critic advertises in its agent card. This URL is
+      # consumed by RemoteA2aAgent INSIDE the `app` container, so it must
+      # resolve to the critic from the compose network — hence the service
+      # name. `localhost` would point back at the app container itself.
+      A2A_PUBLIC_URL: "http://summary-critic:7860"
+      GOOGLE_APPLICATION_CREDENTIALS: /root/.config/gcloud/application_default_credentials.json
+      GOOGLE_CLOUD_PROJECT: "${GOOGLE_CLOUD_PROJECT}"
+      GOOGLE_CLOUD_LOCATION: "${GOOGLE_CLOUD_LOCATION:-global}"
+      GOOGLE_GENAI_USE_VERTEXAI: "TRUE"
+    volumes:
+      - ~/.config/gcloud:/root/.config/gcloud:ro
+    ports:
+      - "9001:7860"
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agentic-ai-app
+    depends_on:
+      - mcp-webfetch
+      - summary-critic
+    env_file:
+      - .env
+    environment:
+      # Inside the compose network, talk to peers via their service names.
+      MCP_WEBFETCH_URL: "http://mcp-webfetch:8765/mcp"
+      SUMMARY_CRITIC_CARD_URL: "http://summary-critic:7860/.well-known/agent-card.json"
+      # Use the mounted ADC inside the container.
+      GOOGLE_APPLICATION_CREDENTIALS: /root/.config/gcloud/application_default_credentials.json
+      PORT: "8000"
+    volumes:
+      - ~/.config/gcloud:/root/.config/gcloud:ro
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

@@ -10,6 +10,10 @@ from google.adk.agents import LlmAgent
 from google.adk.tools import AgentTool
 
 from app.agent_repo.greeting_agent import greeting_agent
+from app.agent_repo.summarizer_agent import summarizer_agent
+from app.agent_repo.summarizer_with_critic import summarizer_with_critic_agent
+from app.agent_repo.research_team import research_team_agent
+from app.agent_repo._peer_wiring import wire_peers
 
 """
 from app.context.artifacts.artifact_tools import save_artifact, load_artifact, list_artifacts
@@ -30,7 +34,30 @@ AGENT_REGISTRY: dict[str, dict] = {
         "description": "Welcomes students and helps them get started.",
         "icon": "👋",
     },
+    "summarizer_agent": {
+        "agent": summarizer_agent,
+        "label": "Summarizer",
+        "description": "Summarizes texts and documents into TL;DR, key points, and takeaways.",
+        "icon": "📝",
+    },
+    "summarizer_with_critic": {
+        "agent": summarizer_with_critic_agent,
+        "label": "Summarizer + Critic (A2A)",
+        "description": "Summarizes the input, then an external A2A critic evaluates the summary.",
+        "icon": "🧐",
+    },
+    "research_team": {
+        "agent": research_team_agent,
+        "label": "Research Team",
+        "description": "Coordinator team: routes to a search specialist and the summarizer.",
+        "icon": "🔍",
+    },
 }
+
+
+# Wire every LlmAgent so it can call every other agent as a FunctionTool and
+# has shared access to the Vertex AI Memory Bank (load_memory / preload_memory).
+wire_peers(AGENT_REGISTRY)
 
 
 def get_agent(agent_id: str) -> LlmAgent:

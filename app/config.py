@@ -64,15 +64,15 @@ SESSION_BACKEND: str = os.getenv("SESSION_BACKEND", "VERTEX" if IS_CLOUD_RUN els
 RAG_CORPUS: str = os.getenv("RAG_CORPUS", "")
 
 # ---------------------------------------------------------------------------
-# A2A (Agent-to-Agent) settings — external critic agent
+# External services
 # ---------------------------------------------------------------------------
-
-# URL of the critic agent's A2A Agent Card (used by the summarizer to connect).
-CRITIC_A2A_URL: str = os.getenv("CRITIC_A2A_URL", "http://localhost:8001/.well-known/agent.json")
-
-# Host and port for the critic A2A server itself.
-CRITIC_A2A_HOST: str = os.getenv("CRITIC_A2A_HOST", "localhost")
-CRITIC_A2A_PORT: int = int(os.getenv("CRITIC_A2A_PORT", "8001"))
+# These env vars are read directly where they are used (kept here only for
+# discoverability / docs):
+#   MCP_WEBFETCH_URL          -> app/agent_repo/summarizer_agent/agent.py
+#     URL of the MCP web-fetch server. Default: http://localhost:8765/mcp
+#   SUMMARY_CRITIC_CARD_URL   -> app/agent_repo/summarizer_with_critic/__init__.py
+#     URL of the external A2A summary-critic agent card.
+#     Default: http://localhost:9001/.well-known/agent-card.json
 
 
 # ---------------------------------------------------------------------------

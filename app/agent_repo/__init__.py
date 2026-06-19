@@ -2,10 +2,13 @@
 
 from .agent_registry import AGENT_REGISTRY, get_agent, list_agents
 from .greeting_agent import greeting_agent
+from .summarizer_agent import summarizer_agent
+from .research_team import research_team_agent
 
 __all__ = [
 	"greeting_agent",
 	"summarizer_agent",
+	"research_team_agent",
 	"AGENT_REGISTRY",
 	"get_agent",
 	#"has_artifact_tools",

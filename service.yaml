@@ -1,0 +1,80 @@
+# Knative-style Cloud Run service spec.
+#
+# Replace placeholders before applying, OR rely on cloudbuild.yaml which
+# substitutes them automatically:
+#   __IMAGE__                 → e.g. europe-north1-docker.pkg.dev/<project>/app/agentic-ai-engine:<sha>
+#   __PROJECT__               → your GCP project id
+#   __REGION__                → Cloud Run region (e.g. europe-north1)
+#   __STORAGE_BUCKET__        → GCS bucket for artifacts (see GcsArtifactService)
+#   __SERVICE_ACCOUNT_EMAIL__ → runtime SA with Vertex AI / GCS / Trace / Logging perms
+#
+# Apply directly with:
+#   gcloud run services replace service.yaml --region __REGION__
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: agentic-ai-engine
+  labels:
+    app: agentic-ai-engine
+  annotations:
+    # Use 2nd generation execution environment (better cold-start + websockets).
+    run.googleapis.com/launch-stage: GA
+spec:
+  template:
+    metadata:
+      annotations:
+        # Scale-to-zero kept; raise minScale=1 to eliminate cold starts.
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "3"
+        run.googleapis.com/execution-environment: gen2
+        # Per-instance concurrency. Default 80 is fine for an LLM chat backend.
+        run.googleapis.com/cpu-throttling: "true"
+    spec:
+      # Long agent turns: 60 min is the Cloud Run hard cap.
+      timeoutSeconds: 3600
+      containerConcurrency: 80
+      serviceAccountName: __SERVICE_ACCOUNT_EMAIL__
+      containers:
+        - image: __IMAGE__
+          ports:
+            - name: http1
+              containerPort: 8000
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          env:
+            # ── GCP wiring ───────────────────────────────────────────────
+            - name: GOOGLE_CLOUD_PROJECT
+              value: "__PROJECT__"
+            - name: GOOGLE_CLOUD_LOCATION
+              value: "__REGION__"
+            - name: GOOGLE_CLOUD_STORAGE_BUCKET
+              value: "__STORAGE_BUCKET__"
+            - name: GOOGLE_GENAI_USE_VERTEXAI
+              value: "TRUE"
+            # Memory Bank lives in us-central1 (not available in every region).
+            - name: MEMORY_BANK_LOCATION
+              value: "us-central1"
+            # ── Application defaults ────────────────────────────────────
+            - name: SESSION_BACKEND
+              value: "VERTEX"
+            - name: DEFAULT_AGENT_ID
+              value: "greeting_agent"
+            - name: DEFAULT_LLM_MODEL
+              value: "gemini-2.5-flash"
+            - name: LOG_LEVEL
+              value: "INFO"
+            # ── Optional integrations (leave blank to disable) ──────────
+            # Vertex AI RAG corpus resource name. Empty → no RAG tool.
+            - name: RAG_CORPUS
+              value: ""
+            # External MCP web-fetch server URL (own Cloud Run service).
+            - name: MCP_WEBFETCH_URL
+              value: ""
+            # External A2A summary-critic agent card URL.
+            - name: SUMMARY_CRITIC_CARD_URL
+              value: ""
+  traffic:
+    - percent: 100
+      latestRevision: true
